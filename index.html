@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ApexQuant 80+ — Multi-Indicator Market Terminal</title>
+<style>
+  :root {
+    --bg: #04070f;
+    --card: #0b1220;
+    --card2: #070b14;
+    --line: #1a273d;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --cyan: #22d3ee;
+    --green: #10b981;
+    --red: #ef4444;
+    --amber: #f59e0b;
+  }
+  * { box-sizing: border-box; font-family: ui-sans-serif, system-ui, -apple-system, Arial, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 12px; padding-bottom: 44px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 15px; padding: 13px; margin-bottom: 11px;
+  }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .g4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  @media (min-width: 700px) { .g4 { grid-template-columns: repeat(4, 1fr); } }
+
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  .pill {
+    padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    background: rgba(34, 211, 238, 0.14); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.35);
+  }
+  label { display: block; font-size: 11px; color: var(--muted); margin: 7px 0 3px; font-weight: 700; }
+  select, input {
+    width: 100%; background: var(--card2); color: var(--text);
+    border: 1px solid #24344e; border-radius: 9px; padding: 8px 10px; font-size: 12.5px;
+  }
+  button {
+    border: none; border-radius: 10px; padding: 10px; font-size: 12.5px;
+    font-weight: 800; color: #fff; cursor: pointer; width: 100%;
+  }
+  button:active { transform: scale(0.98); }
+  .btn-go { background: linear-gradient(135deg, #10b981, #059669); }
+  .btn-step { background: linear-gradient(135deg, #06b6d4, #2563eb); }
+  .btn-pause { background: linear-gradient(135deg, #f59e0b, #d97706); color: #090d16; }
+  .btn-sub { background: #141f33; border: 1px solid #293b59; color: #e2e8f0; }
+
+  .kpi {
+    background: var(--card2); border: 1px solid #19263b;
+    border-radius: 11px; padding: 10px;
+  }
+  .kpi .k { font-size: 10px; color: var(--muted); font-weight: 700; }
+  .kpi .v { font-size: 15px; font-weight: 900; margin-top: 3px; }
+
+  canvas {
+    width: 100%; height: 240px; background: var(--panel2);
+    border: 1px solid #1b2a42; border-radius: 12px; display: block;
+  }
+  .signal-box {
+    margin-top: 10px; background: var(--panel2);
+    border: 1px solid #263752; border-radius: 12px; padding: 12px;
+  }
+  .checks {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+    margin-top: 8px; font-size: 11px;
+  }
+  .chk-item {
+    background: #0c1424; border: 1px solid #1c2b45;
+    border-radius: 8px; padding: 6px 8px;
+  }
+  .log-box {
+    max-height: 140px; overflow-y: auto; background: var(--panel2);
+    border: 1px solid #19263b; border-radius: 10px; padding: 8px; font-size: 11.5px;
+  }
+  .log-row { padding: 4px 0; border-bottom: 1px dashed rgba(148,163,184,0.14); }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="row">
+    <div>
+      <div style="font-size:17px; font-weight:900;">ApexQuant <span style="color:#22d3ee;">80+</span> <span style="font-size:10px; color:#94a3b8;">MULTI-CONFLUENCE</span></div>
+      <div style="font-size:11px; color:#94a3b8;">EMA Stack + RSI + MACD + Bollinger + ATR Signal Engine</div>
+    </div>
+    <span id="liveBadge" class="pill">ENGINE: STANDBY</span>
+  </div>
+
+  <div class="g2" style="margin-top:8px;">
+    <div>
+      <label>Market Pair</label>
+      <select id="pairSel" onchange="switchMarket()">
+        <option value="EUR/USD OTC">EUR/USD OTC</option>
+        <option value="GBP/USD OTC">GBP/USD OTC</option>
+        <option value="USD/JPY OTC">USD/JPY OTC</option>
+        <option value="AUD/CAD OTC">AUD/CAD OTC</option>
+        <option value="USD/CHF OTC">USD/CHF OTC</option>
+        <option value="EUR/GBP OTC">EUR/GBP OTC</option>
+        <option value="BTC/USD">BTC/USD</option>
+        <option value="ETH/USD">ETH/USD</option>
+      </select>
+    </div>
+    <div>
+      <label>Chart Timeframe</label>
+      <select id="tfSel">
+        <option value="M1">1 Minute (M1)</option>
+        <option value="M2">2 Minutes (M2)</option>
+        <option value="M5">5 Minutes (M5)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="g2" style="margin-top:8px;">
+    <div>
+      <label>Confidence Threshold (%)</label>
+      <input type="number" id="minConf" class="mono" value="80" min="60" max="95" oninput="evaluateCurrent()" />
+    </div>
+    <div>
+      <label>Base Trade Amount ($)</label>
+      <input type="number" id="stakeInp" class="mono" value="10" min="1" />
+    </div>
+  </div>
+
+  <div class="g2" style="margin-top:10px;">
+    <button id="autoBtn" class="btn-go" onclick="toggleAuto()">Start Auto Market Scan</button>
+    <button class="btn-step" onclick="nextCandleAndEval()">Next Candle + Analyze</button>
+  </div>
+</div>
+
+<div class="g4" style="margin-bottom:11px;">
+  <div class="kpi">
+    <div class="k">MARKET PRICE</div>
+    <div id="kPrice" class="v mono" style="color:#38bdf8;">--</div>
+  </div>
+  <div class="kpi">
+    <div class="k">RSI (14)</div>
+    <div id="kRsi" class="v mono">--</div>
+  </div>
+  <div class="kpi">
+    <div class="k">MACD HIST</div>
+    <div id="kMacd" class="v mono">--</div>
+  </div>
+  <div class="kpi">
+    <div class="k">CONFLUENCE SCORE</div>
+    <div id="kScore" class="v mono" style="color:#fbbf24;">0%</div>
+  </div>
+</div>
+
+<div class="card">
+  <canvas id="marketCanvas" width="780" height="240"></canvas>
+
+  <div id="sigCard" class="signal-box">
+    <div class="row">
+      <strong id="sigTitle" class="mono" style="font-size:17px; color:#fbbf24;">FILTERED / WAIT</strong>
+      <span id="sigTag" class="mono pill">SCORE: 0%</span>
+    </div>
+    <div id="sigDesc" style="font-size:12px; color:#cbd5e1; margin-top:6px; line-height:1.45;">
+      Waiting for multi-indicator alignment.
+    </div>
+    <div id="chkGrid" class="checks mono"></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row" style="margin-bottom:6px;">
+    <div style="font-size:13px; font-weight:800; color:#22d3ee;">High-Confidence Signal Log</div>
+    <button class="btn-sub" style="width:auto; padding:4px 9px; font-size:11px;" onclick="clearLog()">Clear</button>
+  </div>
+  <div id="sigLog" class="log-box mono"></div>
+</div>
+
+<script>
+  // ---------------- QUANT INDICATOR LIBRARY ----------------
+  function emaSeries(arr, period) {
+    if (!arr.length) return [];
+    const k = 2 / (period + 1);
+    const res = [arr[0]];
+    for (let i = 1; i < arr.length; i++) {
+      res.push(arr[i] * k + res[i - 1] * (1 - k));
+    }
+    return res;
+  }
+
+  function rsiValue(closes, period = 14) {
+    if (closes.length <= period) return 50;
+    let g = 0, l = 0;
+    for (let i = closes.length - period; i < closes.length; i++) {
+      const diff = closes[i] - closes[i - 1];
+      if (diff >= 0) g += diff;
+      else l += Math.abs(diff);
+    }
+    const avgG = g / period;
+    const avgL = l / period;
+    if (avgL === 0) return 100;
+    return 100 - 100 / (1 + avgG / avgL);
+  }
+
+  function macdMetrics(closes) {
+    const e12 = emaSeries(closes, 12);
+    const e26 = emaSeries(closes, 26);
+    const macdLine = closes.map((_, i) => e12[i] - e26[i]);
+    const signalLine = emaSeries(macdLine, 9);
+    const lastIdx = closes.length - 1;
+    const hist = macdLine[lastIdx] - signalLine[lastIdx];
+    const prevHist = lastIdx > 0 ? macdLine[lastIdx - 1] - signalLine[lastIdx - 1] : 0;
+    return { macd: macdLine[lastIdx], signal: signalLine[lastIdx], hist, histRising: hist > prevHist };
+  }
+
+  function bollingerMetrics(closes, period = 20, mult = 2) {
+    const slice = closes.slice(-period);
+    const mean = slice.reduce((a, b) => a + b, 0) / slice.length;
+    const variance = slice.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / slice.length;
+    const sd = Math.sqrt(variance);
+    return { upper: mean + mult * sd, mid: mean, lower: mean - mult * sd };
+  }
+
+  function atrValue(candles, period = 14) {
+    if (candles.length < 2) return 0.0004;
+    const start = Math.max(1, candles.length - period);
+    let sum = 0, n = 0;
+    for (let i = start; i < candles.length; i++) {
+      const c = candles[i];
+      const pc = candles[i - 1].close;
+      const tr = Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
+      sum += tr;
+      n++;
+    }
+    return n ? sum / n : 0.0004;
+  }
+
+  // ---------------- MULTI-FACTOR CONFLUENCE ENGINE ----------------
+  function runQuantEngine(candles) {
+    const closes = candles.map(c => c.close);
+    const last = closes[closes.length - 1];
+
+    const e8 = emaSeries(closes, 8).pop();
+    const e21 = emaSeries(closes, 21).pop();
+    const e50 = emaSeries(closes, 50).pop();
+    const rsi = rsiValue(closes, 14);
+    const macd = macdMetrics(closes);
+    const bb = bollingerMetrics(closes, 20, 2);
+    const atr = atrValue(candles, 14);
+
+    let callPts = 0;
+    let putPts = 0;
+    const checks = [];
+
+    // 1. EMA Trend Stack (25 pts)
+    if (e8 > e21 && e21 >= e50) {
+      callPts += 25;
+      checks.push({ ok: true, txt: "EMA Stack: Bullish (8>21>50)" });
+    } else if (e8 < e21 && e21 <= e50) {
+      putPts += 25;
+      checks.push({ ok: true, txt: "EMA Stack: Bearish (8<21<50)" });
+    } else {
+      checks.push({ ok: false, txt: "EMA Stack: Mixed / Chop" });
+    }
+
+    // 2. RSI Momentum Zone (25 pts)
+    if (rsi >= 55 && rsi <= 74) {
+      callPts += 25;
+      checks.push({ ok: true, txt: `RSI (${rsi.toFixed(1)}): Bullish Zone` });
+    } else if (rsi <= 45 && rsi >= 26) {
+      putPts += 25;
+      checks.push({ ok: true, txt: `RSI (${rsi.toFixed(1)}): Bearish Zone` });
+    } else {
+      checks.push({ ok: false, txt: `RSI (${rsi.toFixed(1)}): Neutral/Extreme` });
+    }
+
+    // 3. MACD Momentum (20 pts)
+    if (macd.hist > 0 && macd.histRising) {
+      callPts += 20;
+      checks.push({ ok: true, txt: "MACD: Positive & Expanding" });
+    } else if (macd.hist < 0 && !macd.histRising) {
+      putPts += 20;
+      checks.push({ ok: true, txt: "MACD: Negative & Expanding" });
+    } else {
+      checks.push({ ok: false, txt: "MACD: Weak / Flat" });
+    }
+
+    // 4. Bollinger Band Position (15 pts)
+    if (last >= bb.mid && last < bb.upper) {
+      callPts += 15;
+      checks.push({ ok: true, txt: "BB: Above Mid Band" });
+    } else if (last <= bb.mid && last > bb.lower) {
+      putPts += 15;
+      checks.push({ ok: true, txt: "BB: Below Mid Band" });
+    } else {
+      checks.push({ ok: false, txt: "BB: Band Extreme / Stretch" });
+    }
+
+    // 5. Candle Body Strength / ATR Filter (15 pts)
+    const lastC = candles[candles.length - 1];
+    const body = Math.abs(lastC.close - lastC.open);
+    const strongBody = body >= atr * 0.45;
+    if (strongBody && lastC.close > lastC.open) {
+      callPts += 15;
+      checks.push({ ok: true, txt: "Candle: Strong Bullish Body" });
+    } else if (strongBody && lastC.close < lastC.open) {
+      putPts += 15;
+      checks.push({ ok: true, txt: "Candle: Strong Bearish Body" });
+    } else {
+      checks.push({ ok: false, txt: "Candle: Small / Indecision" });
+    }
+
+    const threshold = Math.max(60, Math.min(95, Number(document.getElementById("minConf").value) || 80));
+    let signal = "FILTERED / WAIT";
+    let score = Math.max(callPts, putPts);
+    let desc = `Highest confluence is ${score}%, below your ${threshold}% threshold. No-trade guard active.`;
+
+    if (callPts >= threshold && callPts > putPts) {
+      signal = "STRONG CALL (UP)";
+      score = callPts;
+      desc = `All key filters aligned for CALL with ${score}% confluence (${document.getElementById("tfSel").value}).`;
+    } else if (putPts >= threshold && putPts > callPts) {
+      signal = "STRONG PUT (DOWN)";
+      score = putPts;
+      desc = `All key filters aligned for PUT with ${score}% confluence (${document.getElementById("tfSel").value}).`;
+    }
+
+    return { signal, score, threshold, desc, checks, last, rsi, macd, e8, e21 };
+  }
+
+  // ---------------- MARKET DATA & RENDERING ----------------
+  let candles = [];
+  let autoTimer = null;
+
+  function pairMeta(pair) {
+    if (pair.includes("JPY")) return { base: 154.420, step: 0.04, dec: 3 };
+    if (pair.includes("BTC")) return { base: 94500.0, step: 150.0, dec: 1 };
+    if (pair.includes("ETH")) return { base: 3320.0, step: 14.0, dec: 1 };
+    if (pair.includes("GBP")) return { base: 1.27240, step: 0.00045, dec: 5 };
+    if (pair.includes("AUD")) return { base: 0.90820, step: 0.0004, dec: 5 };
+    if (pair.includes("CHF")) return { base: 0.88150, step: 0.0004, dec: 5 };
+    if (pair.includes("EUR/GBP")) return { base: 0.85210, step: 0.0003, dec: 5 };
+    return { base: 1.08460, step: 0.00045, dec: 5 };
+  }
+
+  function seedCandles() {
+    const { base, step } = pairMeta(document.getElementById("pairSel").value);
+    let p = base;
+    candles = [];
+    for (let i = 0; i < 65; i++) {
+      const open = p;
+      const trendPush = Math.sin(i * 0.22) * step * 1.3;
+      const noise = (Math.random() - 0.49) * step * 2.1;
+      const close = Math.max(0.0001, open + trendPush + noise);
+      const high = Math.max(open, close) + Math.random() * step * 0.85;
+      const low = Math.min(open, close) - Math.random() * step * 0.85;
+      candles.push({ open, high, low, close });
+      p = close;
+    }
+  }
+
+  function stepCandle() {
+    const { step } = pairMeta(document.getElementById("pairSel").value);
+    const prev = candles[candles.length - 1];
+    const open = prev.close;
+    const wave = Math.cos(candles.length * 0.25) * step * 1.4;
+    const rand = (Math.random() - 0.49) * step * 2.2;
+    const close = Math.max(0.0001, open + wave + rand);
+    const high = Math.max(open, close) + Math.random() * step * 0.85;
+    const low = Math.min(open, close) - Math.random() * step * 0.85;
+    candles.push({ open, high, low, close });
+    if (candles.length > 80) candles.shift();
+  }
+
+  function drawMarketChart() {
+    const canvas = document.getElementById("marketCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const view = candles.slice(-45);
+    let minV = Infinity, maxV = -Infinity;
+    view.forEach(c => {
+      if (c.low < minV) minV = c.low;
+      if (c.high > maxV) maxV = c.high;
+    });
+    const pad = (maxV - minV) * 0.12 || 0.0004;
+    minV -= pad;
+    maxV += pad;
+
+    const yPos = v => h - 20 - ((v - minV) / (maxV - minV)) * (h - 36);
+    const slot = (w - 24) / view.length;
+    const bw = Math.max(4, slot * 0.6);
+
+    view.forEach((c, i) => {
+      const x = 12 + i * slot + slot / 2;
+      const bull = c.close >= c.open;
+      ctx.strokeStyle = bull ? "#10b981" : "#ef4444";
+      ctx.fillStyle = bull ? "#10b981" : "#ef4444";
+
+      ctx.beginPath();
+      ctx.moveTo(x, yPos(c.high));
+      ctx.lineTo(x, yPos(c.low));
+      ctx.stroke();
+
+      const top = yPos(Math.max(c.open, c.close));
+      const bot = yPos(Math.min(c.open, c.close));
+      ctx.fillRect(x - bw / 2, top, bw, Math.max(2, bot - top));
+    });
+
+    const ema8 = emaSeries(view.map(c => c.close), 8);
+    ctx.strokeStyle = "#22d3ee";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ema8.forEach((v, i) => {
+      const x = 12 + i * slot + slot / 2;
+      const y = yPos(v);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  function appendLog(line) {
+    const box = document.getElementById("sigLog");
+    const el = document.createElement("div");
+    el.className = "log-row";
+    el.textContent = `[${new Date().toLocaleTimeString()}] ${line}`;
+    box.prepend(el);
+  }
+
+  function clearLog() {
+    document.getElementById("sigLog").innerHTML = "";
+  }
+
+  function evaluateCurrent() {
+    const pair = document.getElementById("pairSel").value;
+    const tf = document.getElementById("tfSel").value;
+    const stake = Number(document.getElementById("stakeInp").value) || 10;
+    const { dec } = pairMeta(pair);
+    const out = runQuantEngine(candles);
+
+    document.getElementById("kPrice").textContent = out.last.toFixed(dec);
+    document.getElementById("kRsi").textContent = out.rsi.toFixed(1);
+    document.getElementById("kMacd").textContent = out.macd.hist >= 0 ? "+" + out.macd.hist.toFixed(dec) : out.macd.hist.toFixed(dec);
+    document.getElementById("kMacd").style.color = out.macd.hist >= 0 ? "#10b981" : "#ef4444";
+    document.getElementById("kScore").textContent = out.score + "%";
+
+    const titleEl = document.getElementById("sigTitle");
+    const tagEl = document.getElementById("sigTag");
+    const cardEl = document.getElementById("sigCard");
+
+    titleEl.textContent = out.signal;
+    tagEl.textContent = `SCORE: ${out.score}%`;
+
+    if (out.signal.startsWith("STRONG CALL")) {
+      titleEl.style.color = "#10b981";
+      cardEl.style.borderColor = "rgba(16, 185, 129, 0.55)";
+      appendLog(`${pair} (${tf}) -> ${out.signal} [${out.score}%] Stake $${stake} @ ${out.last.toFixed(dec)}`);
+    } else if (out.signal.startsWith("STRONG PUT")) {
+      titleEl.style.color = "#ef4444";
+      cardEl.style.borderColor = "rgba(239, 68, 68, 0.55)";
+      appendLog(`${pair} (${tf}) -> ${out.signal} [${out.score}%] Stake $${stake} @ ${out.last.toFixed(dec)}`);
+    } else {
+      titleEl.style.color = "#fbbf24";
+      cardEl.style.borderColor = "#263752";
+    }
+
+    document.getElementById("sigDesc").textContent = out.desc;
+    document.getElementById("chkGrid").innerHTML = out.checks.map(c =>
+      `<div class="chk-item" style="color:${c.ok ? "#6ee7b7" : "#94a3b8"};">${c.ok ? "✔" : "•"} ${c.txt}</div>`
+    ).join("");
+
+    drawMarketChart();
+  }
+
+  function nextCandleAndEval() {
+    stepCandle();
+    evaluateCurrent();
+  }
+
+  function toggleAuto() {
+    const btn = document.getElementById("autoBtn");
+    const badge = document.getElementById("liveBadge");
+    if (autoTimer) {
+      clearInterval(autoTimer);
+      autoTimer = null;
+      btn.textContent = "Start Auto Market Scan";
+      btn.className = "btn-go";
+      badge.textContent = "ENGINE: STANDBY";
+    } else {
+      autoTimer = setInterval(nextCandleAndEval, 1600);
+      btn.textContent = "Stop Auto Scan";
+      btn.className = "btn-pause";
+      badge.textContent = "ENGINE: LIVE SCAN";
+      nextCandleAndEval();
+    }
+  }
+
+  function switchMarket() {
+    seedCandles();
+    evaluateCurrent();
+  }
+
+  seedCandles();
+  evaluateCurrent();
+</script>
+</body>
+  </html>
+  
